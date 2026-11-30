@@ -70,4 +70,31 @@ std::unique_ptr<AudioProcessingModule> create_apm(
   return std::make_unique<AudioProcessingModule>(config);
 }
 
+std::unique_ptr<AudioProcessingModule> create_apm_tuned(
+    bool echo_canceller_enabled,
+    bool gain_controller_enabled,
+    bool high_pass_filter_enabled,
+    bool noise_suppression_enabled,
+    int noise_suppression_level,
+    int maximum_internal_processing_rate,
+    float gain_headroom_db,
+    float gain_max_db,
+    float gain_initial_db,
+    float gain_max_change_db_per_second,
+    float gain_max_output_noise_level_dbfs) {
+  AudioProcessingConfig config;
+  config.echo_canceller_enabled = echo_canceller_enabled;
+  config.gain_controller_enabled = gain_controller_enabled;
+  config.high_pass_filter_enabled = high_pass_filter_enabled;
+  config.noise_suppression_enabled = noise_suppression_enabled;
+  config.noise_suppression_level = noise_suppression_level;
+  config.maximum_internal_processing_rate = maximum_internal_processing_rate;
+  config.gain_headroom_db = gain_headroom_db;
+  config.gain_max_db = gain_max_db;
+  config.gain_initial_db = gain_initial_db;
+  config.gain_max_change_db_per_second = gain_max_change_db_per_second;
+  config.gain_max_output_noise_level_dbfs = gain_max_output_noise_level_dbfs;
+  return std::make_unique<AudioProcessingModule>(config);
+}
+
 }  // namespace livekit_ffi

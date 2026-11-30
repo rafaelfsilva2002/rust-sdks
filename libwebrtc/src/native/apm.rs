@@ -17,6 +17,37 @@ use webrtc_sys::apm::ffi as sys_apm;
 
 use crate::{RtcError, RtcErrorType};
 
+/// What [`AudioProcessingModule::new`] leaves at WebRTC's defaults. `Default` is those
+/// defaults, so a module made from it behaves as one made by `new`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioProcessingTuning {
+    /// 0 (low) to 3 (very high); WebRTC's default is 1 (moderate).
+    pub noise_suppression_level: i32,
+    /// The rate the module works at inside: 32000 or 48000. At 32000 a 48 kHz stream
+    /// loses what is above about 14 kHz.
+    pub maximum_internal_processing_rate: i32,
+    pub gain_headroom_db: f32,
+    pub gain_max_db: f32,
+    /// The gain a stream starts at, before the controller has heard any of it.
+    pub gain_initial_db: f32,
+    pub gain_max_change_db_per_second: f32,
+    pub gain_max_output_noise_level_dbfs: f32,
+}
+
+impl Default for AudioProcessingTuning {
+    fn default() -> Self {
+        Self {
+            noise_suppression_level: 1,
+            maximum_internal_processing_rate: 32000,
+            gain_headroom_db: 5.0,
+            gain_max_db: 50.0,
+            gain_initial_db: 15.0,
+            gain_max_change_db_per_second: 6.0,
+            gain_max_output_noise_level_dbfs: -50.0,
+        }
+    }
+}
+
 pub struct AudioProcessingModule {
     sys_handle: UniquePtr<sys_apm::AudioProcessingModule>,
 }
@@ -34,6 +65,30 @@ impl AudioProcessingModule {
                 gain_controller_enabled,
                 high_pass_filter_enabled,
                 noise_suppression_enabled,
+            ),
+        }
+    }
+
+    pub fn tuned(
+        echo_canceller_enabled: bool,
+        gain_controller_enabled: bool,
+        high_pass_filter_enabled: bool,
+        noise_suppression_enabled: bool,
+        tuning: AudioProcessingTuning,
+    ) -> Self {
+        Self {
+            sys_handle: sys_apm::create_apm_tuned(
+                echo_canceller_enabled,
+                gain_controller_enabled,
+                high_pass_filter_enabled,
+                noise_suppression_enabled,
+                tuning.noise_suppression_level,
+                tuning.maximum_internal_processing_rate,
+                tuning.gain_headroom_db,
+                tuning.gain_max_db,
+                tuning.gain_initial_db,
+                tuning.gain_max_change_db_per_second,
+                tuning.gain_max_output_noise_level_dbfs,
             ),
         }
     }

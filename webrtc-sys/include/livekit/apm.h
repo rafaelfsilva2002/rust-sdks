@@ -31,6 +31,14 @@ struct AudioProcessingConfig {
   bool gain_controller_enabled;
   bool high_pass_filter_enabled;
   bool noise_suppression_enabled;
+  // The rest keeps WebRTC's own defaults unless create_apm_tuned sets it.
+  int noise_suppression_level = 1;
+  int maximum_internal_processing_rate = 32000;
+  float gain_headroom_db = 5.0f;
+  float gain_max_db = 50.0f;
+  float gain_initial_db = 15.0f;
+  float gain_max_change_db_per_second = 6.0f;
+  float gain_max_output_noise_level_dbfs = -50.0f;
 
   webrtc::AudioProcessing::Config ToWebrtcConfig() const {
     webrtc::AudioProcessing::Config config;
@@ -39,6 +47,20 @@ struct AudioProcessingConfig {
     config.gain_controller2.adaptive_digital.enabled = gain_controller_enabled;
     config.high_pass_filter.enabled = high_pass_filter_enabled;
     config.noise_suppression.enabled = noise_suppression_enabled;
+    int level = noise_suppression_level < 0
+                    ? 0
+                    : (noise_suppression_level > 3 ? 3 : noise_suppression_level);
+    config.noise_suppression.level =
+        static_cast<webrtc::AudioProcessing::Config::NoiseSuppression::Level>(
+            level);
+    config.pipeline.maximum_internal_processing_rate =
+        maximum_internal_processing_rate;
+    auto& adaptive = config.gain_controller2.adaptive_digital;
+    adaptive.headroom_db = gain_headroom_db;
+    adaptive.max_gain_db = gain_max_db;
+    adaptive.initial_gain_db = gain_initial_db;
+    adaptive.max_gain_change_db_per_second = gain_max_change_db_per_second;
+    adaptive.max_output_noise_level_dbfs = gain_max_output_noise_level_dbfs;
     return config;
   }
 };
@@ -72,5 +94,21 @@ std::unique_ptr<AudioProcessingModule> create_apm(
     bool gain_controller_enabled,
     bool high_pass_filter_enabled,
     bool noise_suppression_enabled);
+
+// As create_apm, with what it leaves at WebRTC's defaults given by the caller:
+// the noise suppression level (0 low to 3 very high), the rate the module works
+// at inside (32000 or 48000) and the adaptive digital gain's parameters.
+std::unique_ptr<AudioProcessingModule> create_apm_tuned(
+    bool echo_canceller_enabled,
+    bool gain_controller_enabled,
+    bool high_pass_filter_enabled,
+    bool noise_suppression_enabled,
+    int noise_suppression_level,
+    int maximum_internal_processing_rate,
+    float gain_headroom_db,
+    float gain_max_db,
+    float gain_initial_db,
+    float gain_max_change_db_per_second,
+    float gain_max_output_noise_level_dbfs);
 
 }  // namespace livekit_ffi
