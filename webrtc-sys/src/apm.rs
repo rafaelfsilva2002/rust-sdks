@@ -49,6 +49,21 @@ pub mod ffi {
             high_pass_filter_enabled: bool,
             noise_suppression_enabled: bool,
         ) -> UniquePtr<AudioProcessingModule>;
+
+        #[allow(clippy::too_many_arguments)]
+        fn create_apm_tuned(
+            echo_canceller_enabled: bool,
+            gain_controller_enabled: bool,
+            high_pass_filter_enabled: bool,
+            noise_suppression_enabled: bool,
+            noise_suppression_level: i32,
+            maximum_internal_processing_rate: i32,
+            gain_headroom_db: f32,
+            gain_max_db: f32,
+            gain_initial_db: f32,
+            gain_max_change_db_per_second: f32,
+            gain_max_output_noise_level_dbfs: f32,
+        ) -> UniquePtr<AudioProcessingModule>;
     }
 }
 
