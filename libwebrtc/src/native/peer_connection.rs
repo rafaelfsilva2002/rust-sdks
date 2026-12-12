@@ -651,10 +651,64 @@ impl sys_pcf::PeerConnectionObserver for PeerObserver {
 #[cfg(test)]
 mod tests {
     use crate::{
-        peer_connection::{BitrateSettings, OfferOptions},
-        peer_connection_factory::{PeerConnectionFactory, RtcConfiguration},
+        media_stream_track::MediaStreamTrack,
+        peer_connection::{AnswerOptions, BitrateSettings, OfferOptions, PeerConnection},
+        peer_connection_factory::{
+            native::PeerConnectionFactoryExt, PeerConnectionFactory, RtcConfiguration,
+        },
+        rtp_transceiver::{RtpTransceiverDirection, RtpTransceiverInit},
+        video_source::{native::NativeVideoSource, VideoResolution},
         RtcErrorType,
     };
+
+    /// Offers what `offerer` holds to `answerer` and applies the answer, without ICE.
+    async fn negotiate(offerer: &PeerConnection, answerer: &PeerConnection) {
+        let offer = offerer.create_offer(OfferOptions::default()).await.unwrap();
+        offerer.set_local_description(offer.clone()).await.unwrap();
+        answerer.set_remote_description(offer).await.unwrap();
+        let answer = answerer.create_answer(AnswerOptions::default()).await.unwrap();
+        answerer.set_local_description(answer.clone()).await.unwrap();
+        offerer.set_remote_description(answer).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn remove_track_stops_the_transceiver_so_its_encoder_is_released() {
+        let _ = env_logger::builder().is_test(true).try_init();
+
+        let factory = PeerConnectionFactory::default();
+        let offerer = factory.create_peer_connection(RtcConfiguration::default()).unwrap();
+        let answerer = factory.create_peer_connection(RtcConfiguration::default()).unwrap();
+
+        // Publish and unpublish a screen three times, as a call that shares and stops does.
+        for cycle in 0..3 {
+            let resolution = VideoResolution { width: 640, height: 360 };
+            let source = NativeVideoSource::new(resolution, true);
+            let track = factory.create_video_track(&format!("screen-{cycle}"), source);
+            let init = RtpTransceiverInit {
+                direction: RtpTransceiverDirection::SendOnly,
+                stream_ids: vec![format!("screen-{cycle}")],
+                send_encodings: Vec::new(),
+            };
+            let transceiver =
+                offerer.add_transceiver(MediaStreamTrack::Video(track), init).unwrap();
+            negotiate(&offerer, &answerer).await;
+
+            offerer.remove_track(transceiver.sender()).unwrap();
+            negotiate(&offerer, &answerer).await;
+        }
+
+        // A transceiver left inactive keeps its send stream, and with it the encoder.
+        let kept: Vec<_> = offerer
+            .transceivers()
+            .into_iter()
+            .map(|transceiver| transceiver.direction())
+            .filter(|direction| *direction != RtpTransceiverDirection::Stopped)
+            .collect();
+        assert_eq!(kept, [], "transceivers kept after their track was removed");
+
+        offerer.close();
+        answerer.close();
+    }
 
     #[tokio::test]
     async fn set_bitrate() {

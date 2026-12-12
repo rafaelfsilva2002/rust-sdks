@@ -203,6 +203,21 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn dropped_tracks_are_not_tracked_for_ever() {
+        use super::native::PeerConnectionFactoryExt;
+        use crate::video_source::{native::NativeVideoSource, VideoResolution};
+
+        let factory = PeerConnectionFactory::default();
+        for _ in 0..8 {
+            let source = NativeVideoSource::new(VideoResolution { width: 64, height: 64 }, false);
+            drop(factory.create_video_track("dropped", source));
+        }
+        // The newest stays listed until the next track is made.
+        let tracked = factory.handle.sys_handle.tracked_media_stream_track_count();
+        assert!(tracked <= 1, "{tracked} tracks still listed after every one was dropped");
+    }
+
     #[test]
     fn zero_playout_delay_factory_uses_force_playout_delay_field_trial() {
         let default_factory = PeerConnectionFactory::default();
