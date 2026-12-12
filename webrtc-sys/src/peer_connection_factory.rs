@@ -98,6 +98,10 @@ pub mod ffi {
 
         fn zero_playout_delay_enabled(self: &PeerConnectionFactory) -> bool;
 
+        /// How many track wrappers the factory's runtime lists, dropped ones included;
+        /// for lifecycle tests.
+        fn tracked_media_stream_track_count(self: &PeerConnectionFactory) -> usize;
+
         fn create_peer_connection(
             self: &PeerConnectionFactory,
             config: RtcConfiguration,

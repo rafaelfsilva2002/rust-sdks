@@ -69,6 +69,9 @@ class RtcRuntime : public std::enable_shared_from_this<RtcRuntime> {
   std::shared_ptr<VideoTrack> get_or_create_video_track(
       webrtc::scoped_refptr<webrtc::VideoTrackInterface> track);
 
+  // Entries in media_stream_tracks_, expired ones included.
+  size_t tracked_media_stream_track_count();
+
  private:
   RtcRuntime();
 

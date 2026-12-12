@@ -221,9 +221,27 @@ std::shared_ptr<RtpSender> PeerConnection::add_track(
 }
 
 void PeerConnection::remove_track(std::shared_ptr<RtpSender> sender) const {
-  auto error = peer_connection_->RemoveTrackOrError(sender->rtc_sender());
+  auto rtc_sender = sender->rtc_sender();
+  auto error = peer_connection_->RemoveTrackOrError(rtc_sender);
   if (!error.ok())
     throw BridgeException(serialize_error(to_error(error)));
+
+  // RemoveTrack alone leaves a transceiver that has sent as inactive, and an
+  // inactive transceiver keeps its send stream and encoder (with its threads
+  // and frame buffers) until the connection closes; the next publish adds a
+  // new transceiver. Stopping it rejects its m-section in the next offer,
+  // which destroys both.
+  for (const auto& transceiver : peer_connection_->GetTransceivers()) {
+    if (transceiver->sender() != rtc_sender)
+      continue;
+    auto stopped = transceiver->StopStandard();
+    // The track is already removed and the caller renegotiates on success;
+    // a transceiver that cannot be stopped only keeps its encoder longer.
+    if (!stopped.ok())
+      RTC_LOG(LS_WARNING) << "remove_track: transceiver not stopped: "
+                          << stopped.message();
+    break;
+  }
 }
 
 void PeerConnection::get_stats(

@@ -299,6 +299,10 @@ bool PeerConnectionFactory::zero_playout_delay_enabled() const {
          kForcePlayoutDelayValue;
 }
 
+size_t PeerConnectionFactory::tracked_media_stream_track_count() const {
+  return rtc_runtime_->tracked_media_stream_track_count();
+}
+
 std::shared_ptr<PeerConnectionFactory> create_peer_connection_factory() {
   return std::make_shared<PeerConnectionFactory>(RtcRuntime::create());
 }

@@ -114,6 +114,13 @@ std::shared_ptr<MediaStreamTrack> RtcRuntime::get_or_create_media_stream_track(
     }
   }
 
+  // Every local track created and remote track subscribed adds an entry, and
+  // the runtime outlives many calls: drop the wrappers already released.
+  std::erase_if(media_stream_tracks_,
+                [](const std::weak_ptr<MediaStreamTrack>& weak_track) {
+                  return weak_track.expired();
+                });
+
   if (rtc_track->kind() == webrtc::MediaStreamTrackInterface::kVideoKind) {
     std::shared_ptr<VideoTrack> video_track =
         std::shared_ptr<VideoTrack>(new VideoTrack(
@@ -135,6 +142,11 @@ std::shared_ptr<MediaStreamTrack> RtcRuntime::get_or_create_media_stream_track(
         std::static_pointer_cast<MediaStreamTrack>(audio_track));
     return audio_track;
   }
+}
+
+size_t RtcRuntime::tracked_media_stream_track_count() {
+  webrtc::MutexLock lock(&mutex_);
+  return media_stream_tracks_.size();
 }
 
 std::shared_ptr<AudioTrack> RtcRuntime::get_or_create_audio_track(

@@ -82,6 +82,7 @@ class PeerConnectionFactory {
   std::shared_ptr<RtcRuntime> rtc_runtime() const { return rtc_runtime_; }
   std::shared_ptr<AudioDeviceController> audio_device() const;
   bool zero_playout_delay_enabled() const;
+  size_t tracked_media_stream_track_count() const;
 
  private:
   // Declaration order matters: rtc_runtime_ must be declared before
