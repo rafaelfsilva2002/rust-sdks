@@ -53,6 +53,8 @@ pub mod ffi {
         type DesktopFrame;
 
         fn new_desktop_capturer(options: DesktopCapturerOptions) -> UniquePtr<DesktopCapturer>;
+        /// Whether a screen capturer is ScreenCaptureKit's (macOS 14+), never elsewhere.
+        fn is_screen_capture_kit_available() -> bool;
         fn capture_frame(self: &DesktopCapturer);
         fn get_source_list(self: &DesktopCapturer) -> Vec<Source>;
         fn select_source(self: &DesktopCapturer, id: u64) -> bool;

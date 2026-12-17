@@ -33,8 +33,11 @@ namespace livekit_ffi {
 
 class DesktopCapturer : public webrtc::DesktopCapturer::Callback {
  public:
-  explicit DesktopCapturer(std::unique_ptr<webrtc::DesktopCapturer> capturer)
-      : capturer(std::move(capturer)), callback(std::nullopt) {}
+  DesktopCapturer(std::unique_ptr<webrtc::DesktopCapturer> capturer,
+                  bool lists_active_displays)
+      : capturer(std::move(capturer)),
+        lists_active_displays(lists_active_displays),
+        callback(std::nullopt) {}
 
   void OnCaptureResult(webrtc::DesktopCapturer::Result result,
                        std::unique_ptr<webrtc::DesktopFrame> frame) final;
@@ -46,6 +49,9 @@ class DesktopCapturer : public webrtc::DesktopCapturer::Callback {
 
  private:
   std::unique_ptr<webrtc::DesktopCapturer> capturer;
+  // ScreenCaptureKit's screen capturer lists nothing without the system
+  // picker, yet selects a display by its CGDirectDisplayID.
+  bool lists_active_displays;
   std::optional<rust::Box<DesktopCapturerCallbackWrapper>> callback;
 };
 
@@ -69,4 +75,5 @@ class DesktopFrame {
 };
 
 std::unique_ptr<DesktopCapturer> new_desktop_capturer(DesktopCapturerOptions options);
+bool is_screen_capture_kit_available();
 }  // namespace livekit_ffi
