@@ -70,8 +70,15 @@ impl DesktopCapturerOptions {
     ///
     /// This is enabled by default.
     ///
-    /// When disabled, for capturing displays the client should get the source id
-    /// via a different way as [`DesktopCapturer::get_source_list`] returns an empty vector.
+    /// When disabled, a [`DesktopCaptureSourceType::Screen`] capturer on macOS 14+ lists the
+    /// active displays in [`DesktopCapturer::get_source_list`], main display first, leaving out a
+    /// display that mirrors another. Each source's [`CaptureSource::id`] is the display's
+    /// `CGDirectDisplayID`, equal to its [`CaptureSource::display_id`], and its title is empty.
+    /// Listing needs no screen recording permission; capturing does. A selected display that is
+    /// gone by the time capture starts falls back to the first display.
+    ///
+    /// When enabled, the list on macOS 14+ holds one source standing for the picker, whose
+    /// [`CaptureSource::display_id`] is `-1`.
     #[cfg(target_os = "macos")]
     pub fn set_sck_system_picker(&mut self, allow_sck_system_picker: bool) {
         self.sys_handle = self.sys_handle.with_sck_system_picker(allow_sck_system_picker);
@@ -226,5 +233,66 @@ fn capture_result_from_sys(
             imp_dc::CaptureError::Temporary => CaptureError::Temporary,
             imp_dc::CaptureError::Permanent => CaptureError::Permanent,
         }),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    /// Before macOS 14 the screen capturer is not ScreenCaptureKit's and lists displays its own
+    /// way, which these tests do not cover.
+    fn is_screen_capture_kit_missing() -> bool {
+        let is_missing = !webrtc_sys::desktop_capturer::ffi::is_screen_capture_kit_available();
+        if is_missing {
+            eprintln!("skipped: no ScreenCaptureKit screen capturer on this macOS");
+        }
+        is_missing
+    }
+
+    fn list_screens(is_system_picker_allowed: bool) -> Vec<CaptureSource> {
+        let mut options = DesktopCapturerOptions::new(DesktopCaptureSourceType::Screen);
+        options.set_sck_system_picker(is_system_picker_allowed);
+        DesktopCapturer::new(options).expect("a screen capturer").get_source_list()
+    }
+
+    // Needs a logged-in session with a display. It only lists, so it captures nothing and asks
+    // for no screen recording permission.
+    #[test]
+    fn a_screen_capturer_without_the_system_picker_lists_the_active_displays() {
+        if is_screen_capture_kit_missing() {
+            return;
+        }
+        let first = list_screens(false);
+        assert!(!first.is_empty(), "no display listed");
+        for source in &first {
+            assert!(source.display_id() >= 0, "{source}");
+            assert_eq!(source.id(), source.display_id() as u64, "{source}");
+        }
+        let first_ids: Vec<u64> = first.iter().map(CaptureSource::id).collect();
+        let mut distinct_ids = first_ids.clone();
+        distinct_ids.sort_unstable();
+        distinct_ids.dedup();
+        assert_eq!(distinct_ids.len(), first_ids.len(), "a display listed twice: {first_ids:?}");
+
+        for _ in 0..3 {
+            let again: Vec<u64> = list_screens(false).iter().map(CaptureSource::id).collect();
+            assert_eq!(again, first_ids);
+        }
+    }
+
+    #[test]
+    fn a_screen_capturer_with_the_system_picker_lists_only_the_pickers_source() {
+        if is_screen_capture_kit_missing() {
+            return;
+        }
+        let sources = list_screens(true);
+        assert_eq!(
+            sources.len(),
+            1,
+            "{sources:?}",
+            sources = sources.iter().map(ToString::to_string).collect::<Vec<_>>()
+        );
+        assert_eq!(sources[0].display_id(), -1, "{}", sources[0]);
     }
 }

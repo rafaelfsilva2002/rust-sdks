@@ -32,6 +32,7 @@ fn main() {
         "src/peer_connection.rs",
         "src/peer_connection_factory.rs",
         "src/audio_device_controller.rs",
+        "src/audio_device_watch.rs",
         "src/media_stream.rs",
         "src/media_stream_track.rs",
         "src/audio_track.rs",
@@ -68,6 +69,7 @@ fn main() {
         "src/peer_connection.cpp",
         "src/peer_connection_factory.cpp",
         "src/audio_device_controller.cpp",
+        "src/audio_device_watch.cpp",
         "src/media_stream.cpp",
         "src/media_stream_track.cpp",
         "src/audio_track.cpp",
@@ -158,6 +160,7 @@ fn main() {
             //println!("cargo:rustc-link-lib=dylib=va_win32");
 
             builder
+                .file("src/audio_device_watch_win.cpp")
                 //.include("./vaapi-windows/DirectX-Headers-1.0/include")
                 //.include(path::PathBuf::from("./vaapi-windows/x64/include"))
                 //.file("vaapi-windows/DirectX-Headers-1.0/src/dxguids.cpp")
@@ -177,6 +180,8 @@ fn main() {
             println!("cargo:rustc-link-lib=dylib=m");
 
             configure_hermetic_libcxx(&mut builder, &webrtc_include);
+
+            builder.file("src/audio_device_watch_none.cpp");
 
             // In order to avoid any ABI mismatches we use the sysroot's headers.
             add_gio_headers(&mut builder);
@@ -344,6 +349,7 @@ fn main() {
             builder
                 .file("src/objc_video_factory.mm")
                 .file("src/objc_video_frame_buffer.mm")
+                .file("src/audio_device_watch_mac.mm")
                 .flag("-stdlib=libc++")
                 .flag("-std=c++20")
                 .flag("-Wno-nullability-completeness");
@@ -373,6 +379,7 @@ fn main() {
             builder
                 .file("src/objc_video_factory.mm")
                 .file("src/objc_video_frame_buffer.mm")
+                .file("src/audio_device_watch_none.cpp")
                 .flag("-std=c++20");
         }
         "android" => {
@@ -389,6 +396,7 @@ fn main() {
                 // Provides a weak stub for std::__ndk1::__hash_memory, which
                 // was removed from libc++_static.a exports in NDK r28.
                 .file("src/ndk_compat.cpp")
+                .file("src/audio_device_watch_none.cpp")
                 .flag("-std=c++20");
         }
         _ => {

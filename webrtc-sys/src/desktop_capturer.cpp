@@ -18,7 +18,39 @@
 
 #include "modules/desktop_capture/desktop_capture_options.h"
 
+#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+#include <CoreGraphics/CoreGraphics.h>
+
+#include "modules/desktop_capture/mac/screen_capturer_sck.h"
+#endif /* defined(WEBRTC_MAC) && !defined(WEBRTC_IOS) */
+
 using SourceList = webrtc::DesktopCapturer::SourceList;
+
+namespace {
+// The displays ScreenCapturerSck can select, main display first. A display
+// that mirrors another shows nothing of its own. Listing them needs no screen
+// recording permission.
+void append_active_displays([[maybe_unused]] SourceList* list) {
+#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+  constexpr uint32_t kMaxDisplays = 32;
+  CGDirectDisplayID displays[kMaxDisplays];
+  uint32_t count = 0;
+  if (CGGetActiveDisplayList(kMaxDisplays, displays, &count) !=
+      kCGErrorSuccess) {
+    return;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    if (CGDisplayMirrorsDisplay(displays[i]) != kCGNullDirectDisplay) {
+      continue;
+    }
+    webrtc::DesktopCapturer::Source source;
+    source.id = displays[i];
+    source.display_id = displays[i];
+    list->push_back(source);
+  }
+#endif /* defined(WEBRTC_MAC) && !defined(WEBRTC_IOS) */
+}
+}  // namespace
 
 namespace livekit_ffi {
 
@@ -71,7 +103,25 @@ std::unique_ptr<DesktopCapturer> new_desktop_capturer(
   if (!capturer) {
     return nullptr;
   }
-  return std::make_unique<DesktopCapturer>(std::move(capturer));
+  bool lists_active_displays = false;
+#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+  // Without the picker, ScreenCapturerSck::GetSourceList clears the list and
+  // adds nothing, while SelectSource takes a CGDirectDisplayID. On macOS < 14
+  // the screen capturer is ScreenCapturerMac, which lists displays itself.
+  lists_active_displays = options.source_type == SourceType::Screen &&
+                          !options.allow_sck_system_picker &&
+                          webrtc::ScreenCapturerSckAvailable();
+#endif /* defined(WEBRTC_MAC) && !defined(WEBRTC_IOS) */
+  return std::make_unique<DesktopCapturer>(std::move(capturer),
+                                           lists_active_displays);
+}
+
+bool is_screen_capture_kit_available() {
+#if defined(WEBRTC_MAC) && !defined(WEBRTC_IOS)
+  return webrtc::ScreenCapturerSckAvailable();
+#else
+  return false;
+#endif /* defined(WEBRTC_MAC) && !defined(WEBRTC_IOS) */
 }
 
 void DesktopCapturer::start(
@@ -106,6 +156,9 @@ void DesktopCapturer::OnCaptureResult(
 rust::Vec<Source> DesktopCapturer::get_source_list() const {
   SourceList list{};
   bool res = capturer->GetSourceList(&list);
+  if (res && list.empty() && lists_active_displays) {
+    append_active_displays(&list);
+  }
   rust::Vec<Source> source_list{};
   if (res) {
     for (auto& source : list) {
